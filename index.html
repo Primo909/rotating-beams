@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flexi-Flip Disc</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { margin: 0; overflow: hidden; background-color: #1a1a1a; touch-action: none; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; user-select: none; -webkit-user-select: none; }
+        canvas { display: block; }
+        
+        .ui-panel {
+            pointer-events: none;
+            position: absolute;
+            top: 0; left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 20px;
+            box-sizing: border-box;
+            z-index: 20;
+        }
+        
+        .hud-top {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            color: white;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+        }
+
+        .target-display {
+            display: flex;
+            gap: 15px;
+            background: rgba(0, 0, 0, 0.5);
+            padding: 10px 25px;
+            border-radius: 20px;
+            margin-top: 5px;
+            backdrop-filter: blur(4px);
+            transition: all 0.3s ease;
+        }
+        
+        .target-pip {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            border: 2px solid #555;
+            transition: background-color 0.3s, transform 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 800;
+            color: rgba(255,255,255,0.9);
+            text-shadow: 0 1px 3px black;
+        }
+        .pip-left { background-color: #ef4444; transform: skewX(-10deg); }
+        .pip-right { background-color: #3b82f6; transform: skewX(10deg); }
+        
+        .controls-hint {
+            color: rgba(255, 255, 255, 0.4);
+            font-size: 0.8rem;
+            text-align: center;
+            margin-top: 5px;
+        }
+
+        .level-complete {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.95);
+            color: #4ade80;
+            padding: 40px;
+            border-radius: 10px;
+            text-align: center;
+            display: none;
+            border: 2px solid #4ade80;
+            box-shadow: 0 0 50px rgba(74, 222, 128, 0.2);
+            z-index: 50;
+            pointer-events: auto; 
+            min-width: 300px;
+        }
+
+        .hold-indicator {
+            position: absolute;
+            top: 150px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #4ade80;
+            font-weight: bold;
+            font-size: 1.2rem;
+            opacity: 0;
+            transition: opacity 0.2s;
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.5);
+            background: rgba(0,0,0,0.4);
+            padding: 5px 15px;
+            border-radius: 15px;
+        }
+        
+        /* Slider Panel */
+        .slider-wrapper {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            pointer-events: none; 
+            margin-bottom: 20px;
+        }
+
+        .slider-container {
+            pointer-events: none; 
+            width: 100%;
+            max-width: 400px;
+            background: rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(5px);
+            padding: 15px;
+            border-radius: 15px;
+            border: 1px solid rgba(255,255,255,0.1);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        input[type=range] {
+            pointer-events: auto; 
+            -webkit-appearance: none; 
+            width: 100%; 
+            background: transparent; 
+        }
+        
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 24px;
+            width: 24px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            margin-top: -10px; 
+            box-shadow: 0 0 10px rgba(255,255,255,0.5);
+        }
+        
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%;
+            height: 4px;
+            cursor: pointer;
+            background: linear-gradient(90deg, #ef4444 0%, #333 50%, #3b82f6 100%);
+            border-radius: 2px;
+        }
+
+        .beam-stats {
+            display: flex;
+            justify-content: center;
+            gap: 15px; /* Aligned with pips */
+            margin-top: 5px;
+        }
+        .stat-dot {
+            width: 28px; /* Matches pip width */
+            height: 4px;
+            border-radius: 2px;
+            background: #555;
+            display: flex;
+            justify-content: center;
+        }
+        
+        .difficulty-label {
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            margin-top: 2px;
+            color: #fbbf24;
+        }
+        
+        .strategy-hint {
+            font-size: 0.75rem;
+            color: #aaa;
+            margin-top: 8px;
+            background: rgba(0,0,0,0.3);
+            padding: 2px 10px;
+            border-radius: 10px;
+        }
+        
+        #error-message {
+            display: none;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            color: red;
+            background: black;
+            padding: 20px;
+            z-index: 100;
+        }
+    </style>
+</head>
+<body style="background-color: #1a1a1a;">
+
+<div id="error-message"></div>
+
+<div class="ui-panel">
+    <div class="hud-top">
+        <h1 class="text-2xl font-bold tracking-wider">FLEXI-FLIP</h1>
+        <div class="text-sm text-gray-400">Level <span id="level-display">1</span></div>
+        <div id="diff-label" class="difficulty-label">TUTORIAL</div>
+        
+        <div class="flex flex-col items-center mt-2">
+            <span class="text-xs uppercase tracking-widest text-gray-400">Target Configuration</span>
+            <div class="target-display" id="target-container"></div>
+            <div class="beam-stats" id="stiffness-indicator"></div>
+            
+            <div class="strategy-hint">STRATEGY: FIX #5 (STIFF) FIRST → #1 (LOOSE) LAST</div>
+        </div>
+        
+        <div id="hold-msg" class="hold-indicator">HOLDING...</div>
+    </div>
+    
+    <div class="slider-wrapper">
+        <div class="slider-container">
+            <div class="flex justify-between w-full text-xs text-gray-400 mb-1 font-mono">
+                <span>LEFT</span>
+                <span id="force-readout" class="text-white font-bold">0%</span>
+                <span>RIGHT</span>
+            </div>
+            <input type="range" id="accel-slider" min="-100" max="100" value="0" step="1">
+        </div>
+
+        <div class="controls-hint">
+            Use slider for precision control
+        </div>
+    </div>
+</div>
+
+<div id="level-complete-modal" class="level-complete">
+    <h2 class="text-4xl font-bold mb-2">COMPLETE!</h2>
+    <p id="level-msg" class="mb-6 text-gray-300">System Stabilized.</p>
+    <button id="next-level-btn" class="px-8 py-3 bg-green-600 hover:bg-green-500 text-white font-bold rounded-full shadow-lg transition transform hover:scale-105">
+        NEXT LEVEL
+    </button>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const CONFIG = {
+            discRadius: 70, 
+            beamLength: 120,
+            colors: {
+                disc: '#2a2a2a',
+                beamBase: '#555',
+                leftState: '#ef4444', 
+                rightState: '#3b82f6', 
+                neutral: '#888'
+            }
+        };
+
+        class Beam {
+            constructor(index, displayIndex, totalBeams, stiffness, damping) {
+                this.index = index; 
+                this.displayIndex = displayIndex; 
+                this.mountAngle = (index / totalBeams) * Math.PI * 2; 
+                this.stiffness = stiffness; 
+                this.damping = damping;
+                this.mass = 1.0;
+                this.theta = (Math.random() > 0.5 ? 1 : -1) * 1.0;
+                this.velocity = 0;
+            }
+
+            update(dt, discAccel) {
+                // Physics Tuning
+                const k_eff = this.stiffness * 30; 
+                
+                // Bistable Potential
+                const restoringTorque = k_eff * this.theta - k_eff * 0.8 * Math.pow(this.theta, 3);
+                
+                // Damping
+                const dampingTorque = -(this.damping * 1.5) * this.velocity;
+                
+                // Inertial Coupling
+                // Increased massively (12.0 -> 40.0) because Input Sensitivity was dropped significantly.
+                // This ensures that even slow slider movements provide enough "Kick" to move the beams.
+                const inertialTorque = -discAccel * 40.0; 
+
+                const totalTorque = restoringTorque + dampingTorque + inertialTorque;
+                
+                const accel = totalTorque / this.mass;
+                this.velocity += accel * dt;
+                this.theta += this.velocity * dt;
+                
+                if (this.theta > 2.0) { this.theta = 2.0; this.velocity *= -0.5; }
+                if (this.theta < -2.0) { this.theta = -2.0; this.velocity *= -0.5; }
+            }
+
+            getCurrentState() {
+                return this.theta > 0 ? 1 : 0; 
+            }
+        }
+
+        class Disc {
+            constructor() {
+                this.angle = 0;
+                this.velocity = 0;
+                this.acceleration = 0; 
+                this.friction = 2.5; 
+                this.maxSpeed = 20;
+            }
+
+            update(dt, inputTorque) {
+                this.velocity += inputTorque * dt;
+                this.velocity -= this.velocity * this.friction * dt;
+                this.angle += this.velocity * dt;
+                
+                this.acceleration = inputTorque - (this.velocity * this.friction);
+            }
+        }
+
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                if(!this.canvas) throw new Error("Canvas element not found");
+                
+                this.ctx = this.canvas.getContext('2d');
+                this.disc = new Disc();
+                this.beams = [];
+                this.targetState = [];
+                this.level = 1;
+                this.isPlaying = true;
+                this.keys = { left: false, right: false }; // Kept internal for logic, but UI triggers removed
+                
+                this.matchTime = 0;
+                this.requiredMatchTime = 0.2; 
+                
+                this.slider = document.getElementById('accel-slider');
+                this.readout = document.getElementById('force-readout');
+                this.nextBtn = document.getElementById('next-level-btn');
+                this.holdMsg = document.getElementById('hold-msg');
+                this.diffLabel = document.getElementById('diff-label');
+                
+                // Input Sensitivity
+                // Reduced from 30 to 9.
+                // This means the full slider range now maps to what used to be the "inner 30%"
+                // This provides extreme fine-grain control.
+                this.inputSensitivity = 9; 
+                
+                this.init();
+                this.setupEvents();
+                
+                this.loop = this.loop.bind(this);
+                requestAnimationFrame(this.loop);
+            }
+
+            init() {
+                this.resize();
+                this.generateLevel();
+            }
+            
+            generateLevel() {
+                this.beams = [];
+                this.targetState = [];
+                this.matchTime = 0;
+                this.holdMsg.style.opacity = '0';
+                
+                // --- PROGRESSION CURVE ---
+                let beamCount = 5;
+                let stiffnessBase = 1.0;
+                let stiffnessVariance = 0.0;
+                let label = "TUTORIAL";
+                
+                if (this.level === 1) {
+                    beamCount = 3;
+                    stiffnessBase = 0.8;
+                    stiffnessVariance = 1.5; 
+                    this.requiredMatchTime = 0.2; 
+                    label = "TUTORIAL";
+                } 
+                else if (this.level === 2) {
+                    beamCount = 5;
+                    stiffnessBase = 1.0;
+                    stiffnessVariance = 1.5; 
+                    this.requiredMatchTime = 0.5;
+                    label = "EASY";
+                }
+                else if (this.level === 3) {
+                    beamCount = 5;
+                    stiffnessBase = 1.5;
+                    stiffnessVariance = 2.0;
+                    this.requiredMatchTime = 0.5;
+                    label = "WARMING UP";
+                }
+                else if (this.level <= 6) {
+                    beamCount = 5;
+                    stiffnessBase = 1.5;
+                    stiffnessVariance = 3.0;
+                    this.requiredMatchTime = 0.8;
+                    label = "MEDIUM";
+                }
+                else {
+                    beamCount = 5;
+                    stiffnessBase = 1.5;
+                    stiffnessVariance = 4.0;
+                    this.requiredMatchTime = 1.0;
+                    label = "HARDCORE";
+                }
+                
+                this.diffLabel.textContent = label;
+                this.diffLabel.style.color = this.level > 6 ? '#ef4444' : '#fbbf24';
+
+                // Sorted stiffness config
+                let beamConfigs = [];
+                for(let i=0; i<beamCount; i++) {
+                     let t = i / (beamCount - 1 || 1);
+                     let k;
+                     if(this.level <= 3) {
+                         k = stiffnessBase + (t * stiffnessVariance);
+                     } else {
+                         k = stiffnessBase + (Math.random() * stiffnessVariance);
+                     }
+                     beamConfigs.push({ k: k, target: Math.random() > 0.5 ? 1 : 0 });
+                }
+                
+                beamConfigs.sort((a, b) => a.k - b.k);
+
+                for (let i = 0; i < beamCount; i++) {
+                    const cfg = beamConfigs[i];
+                    const c = 2.0 + (cfg.k * 0.2);
+                    this.beams.push(new Beam(i, i+1, beamCount, cfg.k, c));
+                    this.targetState.push(cfg.target);
+                }
+                
+                this.updateUI();
+                document.getElementById('level-display').textContent = this.level;
+                document.getElementById('level-complete-modal').style.display = 'none';
+                
+                if (this.slider) {
+                    this.slider.value = 0;
+                    this.updateReadout(0);
+                }
+                this.isPlaying = true;
+            }
+            
+            updateUI() {
+                const container = document.getElementById('target-container');
+                container.innerHTML = '';
+                const stiffContainer = document.getElementById('stiffness-indicator');
+                stiffContainer.innerHTML = '';
+
+                this.targetState.forEach((state, i) => {
+                    // PIPS
+                    const pip = document.createElement('div');
+                    pip.className = `target-pip ${state === 1 ? 'pip-right' : 'pip-left'}`;
+                    pip.textContent = this.beams[i].displayIndex; 
+                    container.appendChild(pip);
+                    
+                    // STATS BAR
+                    const dot = document.createElement('div');
+                    dot.className = 'stat-dot';
+                    const k = this.beams[i].stiffness;
+                    
+                    const intensity = Math.min(1, k / 5);
+                    dot.style.backgroundColor = `rgba(255, 255, 255, ${0.3 + 0.7*intensity})`;
+                    dot.style.height = (3 + intensity * 8) + 'px'; 
+                    stiffContainer.appendChild(dot);
+                });
+            }
+
+            resize() {
+                this.width = window.innerWidth;
+                this.height = window.innerHeight;
+                this.canvas.width = this.width;
+                this.canvas.height = this.height;
+            }
+            
+            updateReadout(val) {
+                if (!this.readout) return;
+                this.readout.textContent = (val > 0 ? '+' : '') + val + '%';
+                if(val > 0) this.readout.style.color = '#3b82f6';
+                else if(val < 0) this.readout.style.color = '#ef4444';
+                else this.readout.style.color = 'white';
+            }
+
+            setupEvents() {
+                window.addEventListener('resize', () => this.resize());
+                
+                // Keyboard retained for accessibility, but UI elements removed
+                window.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowLeft') this.keys.left = true;
+                    if (e.key === 'ArrowRight') this.keys.right = true;
+                });
+                window.addEventListener('keyup', (e) => {
+                    if (e.key === 'ArrowLeft') this.keys.left = false;
+                    if (e.key === 'ArrowRight') this.keys.right = false;
+                });
+                
+                if (this.slider) {
+                    this.slider.addEventListener('input', (e) => {
+                    this.updateReadout(e.target.value);
+                    });
+                    this.slider.addEventListener('dblclick', () => {
+                        this.slider.value = 0;
+                        this.updateReadout(0);
+                    });
+                }
+
+                if(this.nextBtn) {
+                    this.nextBtn.addEventListener('click', () => this.nextLevel());
+                }
+            }
+
+            nextLevel() {
+                this.level++;
+                this.generateLevel();
+            }
+
+            update(dt) {
+                if (!this.isPlaying) return;
+
+                let keyTorque = 0;
+                if (this.keys.left) keyTorque -= this.inputSensitivity;
+                if (this.keys.right) keyTorque += this.inputSensitivity;
+                
+                let sliderTorque = 0;
+                if (this.slider) {
+                    const sliderVal = parseFloat(this.slider.value);
+                    // Map 0-100 to reduced Sensitivity
+                    sliderTorque = (sliderVal / 100) * this.inputSensitivity;
+                }
+                
+                let totalTorque = keyTorque + sliderTorque;
+                // Clamp
+                totalTorque = Math.max(-this.inputSensitivity, Math.min(this.inputSensitivity, totalTorque));
+                
+                this.disc.update(dt, totalTorque);
+                
+                let allMatch = true;
+                this.beams.forEach((beam, index) => {
+                    beam.update(dt, this.disc.acceleration);
+                    if (beam.getCurrentState() !== this.targetState[index]) {
+                        allMatch = false;
+                    }
+                });
+                
+                if (allMatch) {
+                    this.matchTime += dt;
+                    this.holdMsg.style.opacity = '1';
+                    this.holdMsg.innerText = `HOLD ${(this.requiredMatchTime - this.matchTime).toFixed(1)}s`;
+                    
+                    if (this.matchTime > this.requiredMatchTime) {
+                        this.victory();
+                    }
+                } else {
+                    this.matchTime = 0;
+                    this.holdMsg.style.opacity = '0';
+                }
+            }
+
+            victory() {
+                this.isPlaying = false;
+                this.holdMsg.style.opacity = '0';
+                
+                const msgs = ["Nice!", "Smooth!", "Stable!", "Perfect!", "System Locked."];
+                const msg = msgs[Math.min(msgs.length-1, Math.floor(Math.random()*msgs.length))];
+                document.getElementById('level-msg').innerText = msg;
+                
+                document.getElementById('level-complete-modal').style.display = 'block';
+            }
+
+            draw() {
+                if (!this.ctx) return;
+                const cx = this.width / 2;
+                const cy = this.height / 2;
+                
+                this.ctx.fillStyle = '#1a1a1a';
+                this.ctx.fillRect(0, 0, this.width, this.height);
+                
+                this.ctx.save();
+                this.ctx.translate(cx, cy);
+                this.ctx.rotate(this.disc.angle);
+                
+                // Disc
+                this.ctx.beginPath();
+                this.ctx.arc(0, 0, CONFIG.discRadius, 0, Math.PI * 2);
+                this.ctx.fillStyle = CONFIG.colors.disc;
+                this.ctx.fill();
+                this.ctx.strokeStyle = '#555';
+                this.ctx.lineWidth = 3;
+                this.ctx.stroke();
+                
+                // Orientation marker
+                this.ctx.beginPath();
+                this.ctx.moveTo(0, 0);
+                this.ctx.lineTo(0, -CONFIG.discRadius + 5);
+                this.ctx.strokeStyle = '#444';
+                this.ctx.stroke();
+
+                this.beams.forEach((beam) => this.drawBeam(beam));
+
+                this.ctx.restore();
+            }
+            
+            drawBeam(beam) {
+                const angle = beam.mountAngle;
+                const r = CONFIG.discRadius;
+                const baseX = Math.cos(angle - Math.PI/2) * r;
+                const baseY = Math.sin(angle - Math.PI/2) * r;
+                
+                this.ctx.save();
+                this.ctx.translate(baseX, baseY);
+                this.ctx.rotate(angle); 
+                
+                const tipX = Math.sin(beam.theta) * CONFIG.beamLength;
+                const tipY = -Math.cos(beam.theta) * CONFIG.beamLength; 
+                
+                this.ctx.beginPath();
+                this.ctx.moveTo(0, 0);
+                this.ctx.quadraticCurveTo(tipX * 0.3, tipY * 0.3, tipX, tipY);
+                
+                const state = beam.getCurrentState(); 
+                const color = state === 1 ? CONFIG.colors.rightState : CONFIG.colors.leftState;
+                const isCorrect = state === this.targetState[beam.index];
+                
+                // VISUAL AFFORDANCE: Width = Stiffness
+                const normalizedK = Math.min(1, beam.stiffness / 5);
+                const width = 3 + (normalizedK * 9);
+                
+                this.ctx.lineWidth = width;
+                this.ctx.lineCap = 'round';
+                this.ctx.strokeStyle = color;
+                this.ctx.shadowBlur = isCorrect ? 20 : 0;
+                this.ctx.shadowColor = color;
+                this.ctx.stroke();
+                
+                if (isCorrect) {
+                    this.ctx.lineWidth = 2;
+                    this.ctx.strokeStyle = '#fff';
+                    this.ctx.stroke();
+                }
+                
+                // Tip
+                this.ctx.beginPath();
+                this.ctx.arc(tipX, tipY, width/2 + 2, 0, Math.PI*2);
+                this.ctx.fillStyle = isCorrect ? '#fff' : color;
+                this.ctx.fill();
+                
+                // Draw Index Number
+                this.ctx.save();
+                this.ctx.rotate(-angle); 
+                this.ctx.rotate(Math.PI/2); 
+                this.ctx.fillStyle = '#fff';
+                this.ctx.font = `bold ${12 + normalizedK*2}px Arial`;
+                this.ctx.textAlign = 'center';
+                this.ctx.textBaseline = 'middle';
+                this.ctx.fillText(beam.displayIndex, 0, 15);
+                this.ctx.restore();
+
+                this.ctx.restore();
+            }
+
+            loop(timestamp) {
+                if (!this.lastTime) this.lastTime = timestamp;
+                const dt = (timestamp - this.lastTime) / 1000;
+                this.lastTime = timestamp;
+                const safeDt = Math.min(dt, 0.05);
+
+                this.update(safeDt);
+                this.draw();
+                requestAnimationFrame(this.loop);
+            }
+        }
+
+        const game = new Game();
+    } catch (e) {
+        console.error(e);
+        const el = document.getElementById('error-message');
+        if(el) {
+            el.style.display = 'block';
+            el.textContent = "Error: " + e.message;
+        }
+    }
+});
+</script>
+</body>
+</html>
